@@ -101,6 +101,7 @@ class HikeRoute < ApplicationRecord
   # Zaključava rutu kao finalized. Ako ima >= 2 tačke, usput izračuna
   # distance/duration iz tačaka; u suprotnom samo postavi status.
   def finalize_route!
+    assign_start_location_from_points!
     if points.count >= 2
       update_columns(
         distance: calculated_distance,
@@ -110,6 +111,15 @@ class HikeRoute < ApplicationRecord
     else
       update_column(:status, "finalized")
     end
+  end
+
+  # Ako ruta nema početnu lokaciju (npr. snimljena GPS praćenjem), uzmi prvu
+  # tačku rute — potrebno za pin na "Pretraga na mapi".
+  def assign_start_location_from_points!
+    return if location_latitude.present? && location_longitude.present?
+    first = points.order(Arel.sql("timestamp ASC NULLS LAST, id ASC")).first
+    return unless first
+    update_columns(location_latitude: first.lat, location_longitude: first.lng)
   end
 
   def self.new_route_for_user(user, formatted_time)

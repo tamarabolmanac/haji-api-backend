@@ -26,6 +26,7 @@ Rails.application.routes.draw do
   post "/routes/:id/update", to: "hike_routes#update"
   put "/routes/:id", to: "hike_routes#update"
   delete "/routes/:id", to: "hike_routes#destroy"
+  patch "/routes/:id/feature", to: "hike_routes#feature"
   post "/routes/:id/like", to: "hike_routes#like"
   delete "/routes/:id/like", to: "hike_routes#unlike"
   post "/routes/:id/bookmark", to: "hike_routes#bookmark"

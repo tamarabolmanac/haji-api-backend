@@ -14,7 +14,14 @@ class HikeRoutesController < ApiController
                      .includes({ user: { avatar_attachment: :blob } }, images_attachments: :blob)
                      .select('hike_routes.*, COUNT(points.id) AS points_count')
                      .group('hike_routes.id')
-                     .order('hike_routes.created_at DESC')
+
+    # Sortiranje: "featured" (podrazumevano) — izdvojene rute prve, pa najnovije;
+    # "newest" / "oldest" — čisto hronološki.
+    scope = case params[:sort]
+            when "newest" then scope.order('hike_routes.created_at DESC')
+            when "oldest" then scope.order('hike_routes.created_at ASC')
+            else scope.order(Arel.sql('hike_routes.featured DESC, hike_routes.featured_at DESC NULLS LAST, hike_routes.created_at DESC'))
+            end
 
     if params[:scope] == "following"
       unless @current_user
@@ -188,11 +195,25 @@ class HikeRoutesController < ApiController
   # GET /routes/map_pins — lagana lista SVIH ruta sa koordinatama početne tačke
   # (location_latitude/longitude) za "Pretraga na mapi". Minimalan payload (bez slika/tačaka).
   def map_pins
-    scope = HikeRoute.where.not(location_latitude: nil).where.not(location_longitude: nil)
+    # Rute snimljene GPS praćenjem nemaju location_latitude/longitude, pa kao
+    # rezervu uzimamo prvu tačku rute (najraniji timestamp).
+    lat_sql = "COALESCE(hike_routes.location_latitude, first_point.lat)"
+    lng_sql = "COALESCE(hike_routes.location_longitude, first_point.lng)"
+    scope = HikeRoute
+              .joins(<<~SQL.squish)
+                LEFT JOIN LATERAL (
+                  SELECT p.lat, p.lng FROM points p
+                  WHERE p.hike_route_id = hike_routes.id
+                  ORDER BY p.timestamp ASC NULLS LAST, p.id ASC
+                  LIMIT 1
+                ) first_point ON TRUE
+              SQL
+              .where("#{lat_sql} IS NOT NULL AND #{lng_sql} IS NOT NULL")
     if @current_user && (blocked = @current_user.blocked_users.ids).any?
       scope = scope.where.not(user_id: blocked)
     end
-    pins = scope.pluck(:id, :title, :location_latitude, :location_longitude, :difficulty, :activity_type)
+    pins = scope.pluck(Arel.sql("hike_routes.id"), Arel.sql("hike_routes.title"), Arel.sql(lat_sql), Arel.sql(lng_sql),
+                       Arel.sql("hike_routes.difficulty"), Arel.sql("hike_routes.activity_type"))
                 .map do |id, title, lat, lng, difficulty, activity|
       { id: id, title: title, lat: lat.to_f, lng: lng.to_f, difficulty: difficulty, activity_type: activity }
     end
@@ -443,6 +464,21 @@ class HikeRoutesController < ApiController
   rescue => e
     Rails.logger.error "Error deleting route: #{e.message}"
     render json: { status: 500, message: "Greška pri brisanju rute" }
+  end
+
+  # PATCH /routes/:id/feature — admin označava/skida rutu kao izdvojenu.
+  # Body: { featured: true|false } (bez parametra → prebacuje trenutno stanje).
+  def feature
+    unless @current_user&.role == "admin"
+      return render json: { status: 403, message: "Samo administratori mogu da izdvajaju rute." }, status: :forbidden
+    end
+
+    hike_route = HikeRoute.find_by(id: params[:id])
+    return render json: { status: 404, message: "Route not found" }, status: :not_found unless hike_route
+
+    featured = params.key?(:featured) ? ActiveModel::Type::Boolean.new.cast(params[:featured]) : !hike_route.featured
+    hike_route.update_columns(featured: featured, featured_at: featured ? Time.current : nil)
+    render json: { status: 200, featured: hike_route.featured, featured_at: hike_route.featured_at }
   end
 
   def like
