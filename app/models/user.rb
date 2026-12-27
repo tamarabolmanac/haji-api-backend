@@ -38,6 +38,16 @@ class User < ApplicationRecord
     hike_routes.sum(:duration).to_i
   end
 
+  # Kilometri samo sa ruta snimljenih trackingom (bez rucnih i GPX ruta).
+  def tracked_distance
+    hike_routes.tracked.sum(:distance).to_f.round(2)
+  end
+
+  # Planinarski rejting ("karakter") na osnovu tracked_distance. Vidi HikerRating.
+  def hiker_rating
+    HikerRating.for_km(tracked_distance)
+  end
+
   def send_confirmation_email!
     UserMailer.confirmation(self, generate_confirmation_token).deliver_later
   end

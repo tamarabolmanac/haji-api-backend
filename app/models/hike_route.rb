@@ -9,6 +9,11 @@ class HikeRoute < ApplicationRecord
 
   # Tip aktivnosti: pešačenje ("hike") ili biciklizam ("bike"). Default je "hike".
   validates :activity_type, inclusion: { in: %w[hike bike] }
+
+  # Kako je ruta nastala; rejting racuna samo "tracking" rute.
+  SOURCES = %w[tracking manual gpx].freeze
+  validates :source, inclusion: { in: SOURCES }
+  scope :tracked, -> { where(source: "tracking") }
   
   STATUSES = %w[draft tracking finalized].freeze
 
@@ -129,7 +134,8 @@ class HikeRoute < ApplicationRecord
       difficulty: "medium",
       duration: 0,
       distance: 0,
-      status: "tracking"
+      status: "tracking",
+      source: "tracking"
     )
   end
   
