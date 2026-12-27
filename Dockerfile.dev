@@ -1,4 +1,4 @@
-FROM ruby:3.3.6-slim
+FROM ruby:3.3.14-slim-bookworm
 
 WORKDIR /app
 
@@ -12,6 +12,7 @@ RUN apt-get update -qq && \
     libvips \
     imagemagick \
     libwebp-dev \
+    libyaml-dev \
     postgresql-client && \
     rm -rf /var/lib/apt/lists/*
 
