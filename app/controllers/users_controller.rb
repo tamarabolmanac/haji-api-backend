@@ -37,7 +37,8 @@ class UsersController < ApiController
       routes: routes,
       total_distance: total_distance,
       total_duration: total_duration,
-      routes_count: routes.length
+      routes_count: routes.length,
+      rating: user.hiker_rating
     }
     payload[:is_me] = (@current_user && @current_user.id == user.id)
     payload[:is_following] = (@current_user && @current_user.following.exists?(user.id)) if @current_user
@@ -77,7 +78,8 @@ class UsersController < ApiController
       avatar_url: avatar_url_for(@current_user),
       total_distance: @current_user.computed_total_distance,
       total_duration: @current_user.computed_total_duration,
-      routes_count: routes_count
+      routes_count: routes_count,
+      rating: @current_user.hiker_rating
     }
     render json: user_data, status: :ok
   rescue ActiveRecord::RecordNotFound

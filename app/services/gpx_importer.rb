@@ -68,6 +68,7 @@ class GpxImporter
       description: description.to_s,
       difficulty: difficulty.presence || "Srednja",
       status: "tracking",
+      source: "gpx",
       location_latitude: trkpts.first[:lat],
       location_longitude: trkpts.first[:lng],
       duration: 0, distance: 0,

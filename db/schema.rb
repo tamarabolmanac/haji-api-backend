@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_21_100000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_27_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "cube"
   enable_extension "earthdistance"
@@ -82,8 +82,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_21_100000) do
     t.string "activity_type", default: "hike", null: false
     t.boolean "featured", default: false, null: false
     t.datetime "featured_at"
+    t.string "source", default: "manual", null: false
     t.index ["featured"], name: "index_hike_routes_on_featured"
     t.index ["tags"], name: "index_hike_routes_on_tags", using: :gin
+    t.index ["user_id", "source"], name: "index_hike_routes_on_user_id_and_source"
     t.index ["user_id"], name: "index_hike_routes_on_user_id"
   end
 
