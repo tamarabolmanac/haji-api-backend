@@ -1,40 +1,62 @@
-name: Deploy Backend to VPS
+name: Deploy backend
 
+# Pokrece se na svaki push na main, ili rucno: Actions -> Deploy backend -> Run workflow
 on:
   push:
-    branches:
-      - main  # ili master, ako ti je to glavni branch
+    branches: [main]
+  workflow_dispatch:
+
+# Dva deploy-a nikad ne idu istovremeno; novi ceka da se prethodni zavrsi
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 40
     steps:
-      # 1️⃣ Checkout koda
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # 2️⃣ Login na GitHub Container Registry
-      - name: Log in to GHCR
-        run: echo ${{ secrets.GHCR_PAT }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-      # 3️⃣ Build & push Docker image
-      - name: Build and Push Docker image
-        run: |
-          IMAGE_NAME=ghcr.io/tamarabolmanac/haji-api-backend:latest
-          docker build -t $IMAGE_NAME .
-          docker push $IMAGE_NAME
-
-      # 4️⃣ Deploy na tvoj server
-      - name: Deploy to VPS via SSH
-        uses: appleboy/ssh-action@v0.1.10
+      - name: Deploy na VPS preko SSH
+        uses: appleboy/ssh-action@v1
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          envs: DEPLOY_PATH
+          command_timeout: 35m
           script: |
-            cd /home/${{ secrets.SSH_USER }}/hajki
-            docker login ghcr.io -u tamarabolmanac -p ${{ secrets.GHCR_PAT }}
-            docker-compose pull backend
-            docker-compose up -d backend
+            set -euo pipefail
+
+            # Folder u kome je docker-compose.yml (sa podfolderima hajki-portal i haji-api-backend)
+            cd "$DEPLOY_PATH"
+
+            # Radi i sa novim "docker compose" i sa starim "docker-compose"
+            if docker compose version >/dev/null 2>&1; then DC="docker compose"; else DC="docker-compose"; fi
+
+            echo "==> git pull (haji-api-backend)"
+            # --ff-only: ako na serveru postoje lokalni commit-i, deploy staje umesto da ih pregazi
+            git -C haji-api-backend pull --ff-only origin main
+            echo "Verzija: $(git -C haji-api-backend log -1 --format='%h %s')"
+
+            echo "==> build (backend + jobs koriste isti kod)"
+            $DC build backend jobs
+
+            echo "==> migracije baze"
+            # Pokrece se u privremenom kontejneru sa novim kodom, pre restarta.
+            # Ako migracija padne, deploy staje i stara verzija nastavlja da radi.
+            $DC run --rm --no-deps backend bin/rails db:migrate
+
+            echo "==> restart"
+            # --no-deps: restartuju se samo backend i jobs; baza, redis i nginx ostaju netaknuti
+            $DC up -d --no-deps backend jobs
+
+            echo "==> ciscenje starih image-a"
             docker image prune -f
+
+            $DC ps backend jobs
